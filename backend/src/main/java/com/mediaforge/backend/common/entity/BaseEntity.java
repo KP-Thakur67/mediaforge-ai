@@ -7,8 +7,11 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Version;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
+import lombok.experimental.SuperBuilder;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
@@ -19,14 +22,16 @@ import java.util.Objects;
 
 /**
  * Base class for all JPA entities.
- * Provides a surrogate primary key, automatic created/updated timestamps
- * (via Spring Data JPA Auditing), and optimistic locking.
- *
- * Feature entities (e.g. User, MediaAsset) will extend this class in
- * later phases and only need to declare their own domain-specific fields.
+ * Provides:
+ * - Primary Key
+ * - Auditing (createdAt, updatedAt)
+ * - Optimistic Locking
  */
 @Getter
 @Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@SuperBuilder
 @MappedSuperclass
 @EntityListeners(AuditingEntityListener.class)
 public abstract class BaseEntity implements Serializable {
@@ -44,10 +49,6 @@ public abstract class BaseEntity implements Serializable {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    /**
-     * Optimistic locking version. Prevents lost updates when two
-     * transactions modify the same row concurrently.
-     */
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
@@ -55,8 +56,7 @@ public abstract class BaseEntity implements Serializable {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        BaseEntity that = (BaseEntity) o;
+        if (!(o instanceof BaseEntity that)) return false;
         return id != null && Objects.equals(id, that.id);
     }
 
