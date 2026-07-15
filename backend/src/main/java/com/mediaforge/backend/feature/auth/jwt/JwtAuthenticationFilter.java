@@ -1,30 +1,20 @@
 package com.mediaforge.backend.feature.auth.jwt;
 
+import com.mediaforge.backend.feature.auth.security.UserDetailsServiceImpl;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-/**
- * Extracts and validates a JWT from the Authorization header, if present.
- *
- * Phase 3D scope only: this filter does NOT authenticate the request.
- * There is no SecurityConfig or SecurityContext population yet — that
- * requires UserDetailsService, which is introduced in Phase 3E. For now,
- * this filter only demonstrates/prepares token extraction and validation,
- * then always continues the filter chain regardless of outcome.
- *
- * Not yet registered into any Spring Security filter chain (none exists
- * yet). As a @Component implementing Filter, Spring Boot will still
- * auto-register it as a generic servlet filter running on every request,
- * consistent with RequestLoggingFilter from Phase 2, until SecurityConfig
- * takes over explicit filter chain ordering in a later phase.
- */
 @Slf4j
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -33,9 +23,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final UserDetailsServiceImpl userDetailsService;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserDetailsServiceImpl userDetailsService) {
         this.jwtService = jwtService;
+        this.userDetailsService = userDetailsService;
     }
 
     @Override
@@ -53,18 +45,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = authHeader.substring(BEARER_PREFIX.length());
 
         try {
-            if (jwtService.isTokenValid(token)) {
+            // Skip if already authenticated
+            if (SecurityContextHolder.getContext().getAuthentication() == null) {
                 String username = jwtService.extractUsername(token);
-                log.debug("Valid JWT presented for subject '{}' on {} {}",
-                        username, request.getMethod(), request.getRequestURI());
 
-                // TODO (Phase 3E): load user via UserDetailsService using `username`,
-                //  construct an Authentication object, and set it on
-                //  SecurityContextHolder.getContext().setAuthentication(...)
-                //  once SecurityConfig and UserDetailsService exist.
-            } else {
-                log.debug("Invalid or expired JWT presented on {} {}",
-                        request.getMethod(), request.getRequestURI());
+                // Validate JWT
+                if (jwtService.isTokenValid(token, username)) {
+                    UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+
+                    UsernamePasswordAuthenticationToken authToken =
+                            new UsernamePasswordAuthenticationToken(
+                                    userDetails, null, userDetails.getAuthorities());
+                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+
+                    // Set authenticated user
+                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                } else {
+                    log.debug("Invalid or expired JWT on {} {}", request.getMethod(), request.getRequestURI());
+                }
             }
         } catch (Exception ex) {
             log.warn("Error processing JWT on {} {}: {}",
