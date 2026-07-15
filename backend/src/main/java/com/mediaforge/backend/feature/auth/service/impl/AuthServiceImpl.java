@@ -1,24 +1,30 @@
 package com.mediaforge.backend.feature.auth.service.impl;
 
+import com.mediaforge.backend.common.exception.BadRequestException;
 import com.mediaforge.backend.common.exception.DuplicateResourceException;
 import com.mediaforge.backend.common.exception.ResourceNotFoundException;
 import com.mediaforge.backend.feature.auth.dto.AuthResponse;
 import com.mediaforge.backend.feature.auth.dto.LoginRequest;
 import com.mediaforge.backend.feature.auth.dto.RegisterRequest;
 import com.mediaforge.backend.feature.auth.entity.User;
+import com.mediaforge.backend.feature.auth.enums.Role;
 import com.mediaforge.backend.feature.auth.mapper.UserMapper;
 import com.mediaforge.backend.feature.auth.repository.UserRepository;
 import com.mediaforge.backend.feature.auth.service.AuthService;
 import org.springframework.stereotype.Service;
 
 /**
- * Skeleton implementation of AuthService.
+ * Authentication service implementation — Phase 3C.
  *
- * This phase wires the structural flow only (lookup, duplicate checks,
- * entity mapping). Password hashing, JWT generation, and Spring
- * Security authentication are intentionally NOT implemented yet —
- * marked with TODOs — and will be added once PasswordEncoder,
- * JwtService, and AuthenticationManager exist in a later phase.
+ * INTENTIONALLY INSECURE (temporary): passwords are stored and compared
+ * as plain text. This is a deliberate, time-boxed placeholder so the
+ * register/login flow can be exercised end-to-end before Spring Security,
+ * PasswordEncoder, and JWT are introduced in a later phase. Every plain-text
+ * touchpoint below is marked with a TODO for that follow-up phase.
+ *
+ * accessToken/tokenType/expiresIn are returned as empty/zero placeholders
+ * until JwtService exists — callers should not treat a non-throwing
+ * register()/login() response as "authenticated" yet.
  */
 @Service
 public class AuthServiceImpl implements AuthService {
@@ -39,15 +45,21 @@ public class AuthServiceImpl implements AuthService {
 
         User user = userMapper.toEntity(request);
 
-        // TODO: encode user.getPassword() using PasswordEncoder once it exists
-        // TODO: set default role (e.g. Role.USER), enabled, and emailVerified flags
-        // TODO: persist user via userRepository.save(user)
-        // TODO: generate access token via JwtService once it exists
-        // TODO: build and return a real AuthResponse with the issued token
+        // TODO: replace with PasswordEncoder.encode(request.getPassword()) in a later phase
+        user.setPassword(request.getPassword());
 
-        throw new UnsupportedOperationException(
-                "AuthService.register is not yet implemented — password hashing and "
-                        + "JWT issuance are pending a later phase");
+        user.setRole(Role.USER);
+        user.setEnabled(true);
+        user.setEmailVerified(false);
+
+        userRepository.save(user);
+
+        // TODO: replace with a real token issued by JwtService in a later phase
+        return AuthResponse.builder()
+                .accessToken("")
+                .tokenType("")
+                .expiresIn(0)
+                .build();
     }
 
     @Override
@@ -55,13 +67,17 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", request.getEmail()));
 
-        // TODO: verify request.getPassword() against user.getPassword() using PasswordEncoder
-        // TODO: authenticate via AuthenticationManager once SecurityConfig exists
-        // TODO: generate access token via JwtService once it exists
-        // TODO: build and return a real AuthResponse with the issued token
+        // TODO: replace with PasswordEncoder.matches(request.getPassword(), user.getPassword())
+        //       once PasswordEncoder exists in a later phase.
+        if (!user.getPassword().equals(request.getPassword())) {
+            throw new BadRequestException("Invalid email or password");
+        }
 
-        throw new UnsupportedOperationException(
-                "AuthService.login is not yet implemented — credential verification and "
-                        + "JWT issuance are pending a later phase");
+        // TODO: replace with a real token issued by JwtService in a later phase
+        return AuthResponse.builder()
+                .accessToken("")
+                .tokenType("")
+                .expiresIn(0)
+                .build();
     }
 }
