@@ -2,39 +2,48 @@ package com.mediaforge.backend.feature.auth.service.impl;
 
 import com.mediaforge.backend.common.exception.BadRequestException;
 import com.mediaforge.backend.common.exception.DuplicateResourceException;
-import com.mediaforge.backend.common.exception.ResourceNotFoundException;
+import com.mediaforge.backend.config.properties.JwtProperties;
 import com.mediaforge.backend.feature.auth.dto.AuthResponse;
 import com.mediaforge.backend.feature.auth.dto.LoginRequest;
 import com.mediaforge.backend.feature.auth.dto.RegisterRequest;
 import com.mediaforge.backend.feature.auth.entity.User;
 import com.mediaforge.backend.feature.auth.enums.Role;
+import com.mediaforge.backend.feature.auth.jwt.JwtService;
 import com.mediaforge.backend.feature.auth.mapper.UserMapper;
 import com.mediaforge.backend.feature.auth.repository.UserRepository;
+import com.mediaforge.backend.feature.auth.security.CustomUserDetails;
 import com.mediaforge.backend.feature.auth.service.AuthService;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-/**
- * Authentication service implementation — Phase 3C.
- *
- * INTENTIONALLY INSECURE (temporary): passwords are stored and compared
- * as plain text. This is a deliberate, time-boxed placeholder so the
- * register/login flow can be exercised end-to-end before Spring Security,
- * PasswordEncoder, and JWT are introduced in a later phase. Every plain-text
- * touchpoint below is marked with a TODO for that follow-up phase.
- *
- * accessToken/tokenType/expiresIn are returned as empty/zero placeholders
- * until JwtService exists — callers should not treat a non-throwing
- * register()/login() response as "authenticated" yet.
- */
+import java.util.Map;
+
 @Service
 public class AuthServiceImpl implements AuthService {
 
     private final UserRepository userRepository;
     private final UserMapper userMapper;
+    private final AuthenticationManager authenticationManager;
+    private final JwtService jwtService;
+    private final JwtProperties jwtProperties;
+    private final PasswordEncoder passwordEncoder;
 
-    public AuthServiceImpl(UserRepository userRepository, UserMapper userMapper) {
+    public AuthServiceImpl(UserRepository userRepository,
+                           UserMapper userMapper,
+                           AuthenticationManager authenticationManager,
+                           JwtService jwtService,
+                           JwtProperties jwtProperties,
+                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.userMapper = userMapper;
+        this.authenticationManager = authenticationManager;
+        this.jwtService = jwtService;
+        this.jwtProperties = jwtProperties;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
@@ -45,8 +54,8 @@ public class AuthServiceImpl implements AuthService {
 
         User user = userMapper.toEntity(request);
 
-        // TODO: replace with PasswordEncoder.encode(request.getPassword()) in a later phase
-        user.setPassword(request.getPassword());
+        // Hash password before saving
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
 
         user.setRole(Role.USER);
         user.setEnabled(true);
@@ -54,30 +63,33 @@ public class AuthServiceImpl implements AuthService {
 
         userRepository.save(user);
 
-        // TODO: replace with a real token issued by JwtService in a later phase
-        return AuthResponse.builder()
-                .accessToken("")
-                .tokenType("")
-                .expiresIn(0)
-                .build();
+        return buildAuthResponse(user);
     }
 
     @Override
     public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new ResourceNotFoundException("User", "email", request.getEmail()));
-
-        // TODO: replace with PasswordEncoder.matches(request.getPassword(), user.getPassword())
-        //       once PasswordEncoder exists in a later phase.
-        if (!user.getPassword().equals(request.getPassword())) {
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword()));
+        } catch (BadCredentialsException ex) {
             throw new BadRequestException("Invalid email or password");
         }
 
-        // TODO: replace with a real token issued by JwtService in a later phase
+        CustomUserDetails userDetails = (CustomUserDetails) authentication.getPrincipal();
+        return buildAuthResponse(userDetails.getUser());
+    }
+
+    // Build access token response for a given user
+    private AuthResponse buildAuthResponse(User user) {
+        String accessToken = jwtService.generateAccessToken(
+                user.getEmail(),
+                Map.of("role", user.getRole().name()));
+
         return AuthResponse.builder()
-                .accessToken("")
-                .tokenType("")
-                .expiresIn(0)
+                .accessToken(accessToken)
+                .tokenType("Bearer")
+                .expiresIn(jwtProperties.getExpiration())
                 .build();
     }
 }
