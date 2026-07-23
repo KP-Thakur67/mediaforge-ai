@@ -21,15 +21,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * Centralized exception handling for all REST controllers.
- * Every handler returns a consistent {@link ErrorResponse} body.
- *
- * This is foundation-only: it handles generic/framework-level exceptions.
- * Feature-specific exceptions (e.g. auth failures) will be added here
- * incrementally as each feature module is built in later phases, without
- * modifying the handlers already defined in this Phase 1 file.
- */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -55,6 +46,13 @@ public class GlobalExceptionHandler {
             BadRequestException ex, HttpServletRequest request) {
         log.warn("Bad request: {}", ex.getMessage());
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(FileStorageException.class)
+    public ResponseEntity<ErrorResponse> handleFileStorage(
+            FileStorageException ex, HttpServletRequest request) {
+        log.error("File storage error at {}", request.getRequestURI(), ex);
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), request, null);
     }
 
     // ---------- Validation exceptions ----------
